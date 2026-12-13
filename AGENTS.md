@@ -15,8 +15,7 @@
 - Keep demo mode disabled when using a restored database. Enabling `-Ddemo=true`
   causes the application to replace database contents and may perform S3
   operations.
-- Port `5432` may be occupied by an SSH tunnel. The local PostgreSQL container
-  therefore binds to `127.0.0.1:5433`.
+- Confirm port `5432` is free before starting the local PostgreSQL container.
 - Bind services to `127.0.0.1`, not all interfaces.
 - Use one Maven build thread (`-T 1`) to avoid consuming excessive resources.
 
@@ -26,7 +25,7 @@ The established local environment uses:
 
 | Service | Container | Host address | Docker network |
 | --- | --- | --- | --- |
-| PostgreSQL 16 | `orca-db-test` | `127.0.0.1:5433` | `orca-test-network` |
+| PostgreSQL 16 | `orca-db-test` | `127.0.0.1:5432` | `orca-test-network` |
 | Tomcat 9 / API | `orca-api-test` | `127.0.0.1:8080` | `orca-test-network` |
 
 Local database connection:
@@ -72,7 +71,7 @@ Connect to PostgreSQL from the host:
 ```bash
 PGPASSWORD=postgres psql \
   --host 127.0.0.1 \
-  --port 5433 \
+  --port 5432 \
   --username postgres \
   --dbname orca_test
 ```
@@ -153,7 +152,7 @@ docker pull postgres:16
 docker volume create orca-db-test-data
 docker run --detach \
   --name orca-db-test \
-  --publish 127.0.0.1:5433:5432 \
+  --publish 127.0.0.1:5432:5432 \
   --env POSTGRES_USER=postgres \
   --env POSTGRES_PASSWORD=postgres \
   --env POSTGRES_DB=orca_test \
@@ -182,7 +181,7 @@ pg_restore --no-owner --no-privileges --file=- \
   | perl -ne 'print unless /^SET transaction_timeout = 0;$/' \
   | PGPASSWORD=postgres psql \
       --host 127.0.0.1 \
-      --port 5433 \
+      --port 5432 \
       --username postgres \
       --dbname orca_test \
       --set ON_ERROR_STOP=1
@@ -203,7 +202,7 @@ database replacement:
 ```bash
 PGPASSWORD=postgres psql \
   --host 127.0.0.1 \
-  --port 5433 \
+  --port 5432 \
   --username postgres \
   --dbname orca_test \
   --no-psqlrc \
@@ -217,7 +216,7 @@ Basic post-restore checks:
 ```bash
 PGPASSWORD=postgres psql \
   --host 127.0.0.1 \
-  --port 5433 \
+  --port 5432 \
   --username postgres \
   --dbname orca_test \
   --no-psqlrc \
@@ -253,32 +252,14 @@ sibling source repository is expected at:
 ../orca-jooq-codegen
 ```
 
-The generator's current `pom.xml` hardcodes port `5432`. Do not run it unchanged
-while that port points through an SSH tunnel. Generate against the local
-database by making `db_port` configurable in an isolated worktree:
-
-```xml
-<properties>
-  ...
-  <db_name>orca</db_name>
-  <db_port>5432</db_port>
-</properties>
-```
-
-and change its JDBC URL to:
-
-```xml
-<url>jdbc:postgresql://localhost:${db_port}/${db_name}</url>
-```
-
-Then install the generated artifact locally:
+With the local PostgreSQL container running on port `5432`, install the
+generated artifact locally from `../orca-jooq-codegen`:
 
 ```bash
-mvn -T 1 -Ddb_name=orca_test -Ddb_port=5433 install
+mvn -T 1 -Ddb_name=orca_test install
 ```
 
-Do not commit that port adjustment unless intentionally improving the sibling
-project. The generated artifact must match the schema being used by the API.
+The generated artifact must match the schema being used by the API.
 
 ## Build The API
 
@@ -304,8 +285,7 @@ docker network create orca-test-network
 docker network connect orca-test-network orca-db-test
 ```
 
-Inside the Docker network, PostgreSQL listens on its normal port `5432`; port
-`5433` is only the host-side mapping.
+PostgreSQL uses port `5432` on both the Docker network and the host.
 
 ## Redeploy After A Build
 
