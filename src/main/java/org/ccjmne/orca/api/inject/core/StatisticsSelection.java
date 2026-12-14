@@ -85,7 +85,7 @@ public class StatisticsSelection {
         .join(SITES_EMPLOYEES)
         .on(SITES_EMPLOYEES.SIEM_EMPL_FK.eq(TRAININGS_EMPLOYEES.TREM_EMPL_FK)
             .and(SITES_EMPLOYEES.SIEM_UPDT_FK.eq(Fields.selectUpdate(this.date))))
-        .where(TRAININGS_EMPLOYEES.TREM_OUTCOME.eq(Constants.EMPL_OUTCOME_VALIDATED))
+        .where(Fields.effectiveTraineeOutcome(TRAININGTYPES_DEFS.TTDF_PRESENCEONLY).eq(Constants.EMPL_OUTCOME_VALIDATED))
         .and(TRAININGS.TRNG_DATE.le(this.date))
         .groupBy(
                  SITES_EMPLOYEES.SIEM_SITE_FK,
@@ -205,7 +205,11 @@ public class StatisticsSelection {
   }
 
   public Select<? extends Record> selectSessionsStats() {
-    return DSL.select(TRAININGS_EMPLOYEES.TREM_TRNG_FK, TRAININGS_EMPLOYEES.TREM_OUTCOME, DSL.count().as("count"))
-        .from(TRAININGS_EMPLOYEES).groupBy(TRAININGS_EMPLOYEES.TREM_TRNG_FK, TRAININGS_EMPLOYEES.TREM_OUTCOME);
+    final Field<String> outcome = Fields.effectiveTraineeOutcome(TRAININGTYPES_DEFS.TTDF_PRESENCEONLY);
+    return DSL.select(TRAININGS_EMPLOYEES.TREM_TRNG_FK, outcome.as(TRAININGS_EMPLOYEES.TREM_OUTCOME), DSL.count().as("count"))
+        .from(TRAININGS_EMPLOYEES)
+        .join(TRAININGS).on(TRAININGS.TRNG_PK.eq(TRAININGS_EMPLOYEES.TREM_TRNG_FK))
+        .leftJoin(TRAININGTYPES_DEFS).on(TRAININGTYPES_DEFS.TTDF_PK.eq(Fields.selectTypeDefinition(TRAININGS.TRNG_TRTY_FK, TRAININGS.TRNG_DATE)))
+        .groupBy(TRAININGS_EMPLOYEES.TREM_TRNG_FK, outcome);
   }
 }

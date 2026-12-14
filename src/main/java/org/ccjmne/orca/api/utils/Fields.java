@@ -2,6 +2,8 @@ package org.ccjmne.orca.api.utils;
 
 import static org.ccjmne.orca.jooq.codegen.Tables.SITES_TAGS;
 import static org.ccjmne.orca.jooq.codegen.Tables.TAGS;
+import static org.ccjmne.orca.jooq.codegen.Tables.TRAININGS;
+import static org.ccjmne.orca.jooq.codegen.Tables.TRAININGS_EMPLOYEES;
 import static org.ccjmne.orca.jooq.codegen.Tables.TRAININGTYPES_DEFS;
 import static org.ccjmne.orca.jooq.codegen.Tables.UPDATES;
 import static org.ccjmne.orca.jooq.codegen.Tables.USERS;
@@ -103,6 +105,19 @@ public class Fields {
         .orderBy(TRAININGTYPES_DEFS.TTDF_EFFECTIVE_FROM.desc())
         .limit(1)
         .asField();
+  }
+
+  public static Field<Boolean> sessionPresenceOnly() {
+    return DSL.select(TRAININGTYPES_DEFS.TTDF_PRESENCEONLY)
+        .from(TRAININGTYPES_DEFS)
+        .where(TRAININGTYPES_DEFS.TTDF_PK.eq(Fields.selectTypeDefinition(TRAININGS.TRNG_TRTY_FK, TRAININGS.TRNG_DATE)))
+        .asField();
+  }
+
+  public static Field<String> effectiveTraineeOutcome(final Field<Boolean> presenceOnly) {
+    return DSL.when(presenceOnly.isTrue().and(TRAININGS_EMPLOYEES.TREM_OUTCOME.eq(DSL.inline(Constants.EMPL_OUTCOME_FLUNKED))),
+            DSL.inline(Constants.EMPL_OUTCOME_VALIDATED))
+        .otherwise(TRAININGS_EMPLOYEES.TREM_OUTCOME);
   }
 
   /**

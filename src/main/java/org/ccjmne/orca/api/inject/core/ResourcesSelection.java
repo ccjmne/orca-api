@@ -10,6 +10,7 @@ import static org.ccjmne.orca.jooq.codegen.Tables.TRAININGS_EMPLOYEES;
 import static org.ccjmne.orca.jooq.codegen.Tables.TRAININGS_TRAINERS;
 
 import java.sql.Date;
+import java.util.Arrays;
 
 import javax.inject.Inject;
 import javax.ws.rs.ForbiddenException;
@@ -20,6 +21,7 @@ import org.ccjmne.orca.api.inject.business.Restrictions;
 import org.ccjmne.orca.api.utils.Constants;
 import org.ccjmne.orca.api.utils.Fields;
 import org.ccjmne.orca.api.utils.JSONFields;
+import org.jooq.Field;
 import org.jooq.JoinType;
 import org.jooq.Record;
 import org.jooq.SelectQuery;
@@ -88,7 +90,9 @@ public class ResourcesSelection {
     try (final SelectQuery<Record> query = this.scopeEmployeesImpl(this.selectSites().asTable())) {
 
       if (this.parameters.has(QueryParams.SESSION)) {
-        query.addSelect(TRAININGS_EMPLOYEES.TREM_COMMENT, TRAININGS_EMPLOYEES.TREM_OUTCOME);
+        query.addJoin(TRAININGS, TRAININGS.TRNG_PK.eq(TRAININGS_EMPLOYEES.TREM_TRNG_FK));
+        query.addSelect(TRAININGS_EMPLOYEES.TREM_COMMENT,
+                        Fields.effectiveTraineeOutcome(Fields.sessionPresenceOnly()).as(TRAININGS_EMPLOYEES.TREM_OUTCOME));
       }
 
       return this.recordsCollator.applyFiltering(query);
@@ -159,10 +163,12 @@ public class ResourcesSelection {
       }
 
       if (this.parameters.has(QueryParams.EMPLOYEE)) {
-        query.addSelect(TRAININGS_EMPLOYEES.fields());
+        query.addSelect(Arrays.stream(TRAININGS_EMPLOYEES.fields())
+            .map(field -> field.equals(TRAININGS_EMPLOYEES.TREM_OUTCOME)
+                ? Fields.effectiveTraineeOutcome(Fields.sessionPresenceOnly()).as(field) : field)
+            .toArray(Field<?>[]::new));
         query.addJoin(TRAININGS_EMPLOYEES, TRAININGS_EMPLOYEES.TREM_TRNG_FK.eq(TRAININGS.TRNG_PK)
             .and(TRAININGS_EMPLOYEES.TREM_EMPL_FK.eq(this.parameters.get(QueryParams.EMPLOYEE))));
-        query.addGroupBy(TRAININGS_EMPLOYEES.fields());
       }
 
       this.parameters.get(QueryParams.TRAINEES).forEach(t -> query.addConditions(DSL.exists(DSL.selectFrom(TRAININGS_EMPLOYEES)
@@ -184,12 +190,16 @@ public class ResourcesSelection {
     }
 
     try (final SelectQuery<Record> query = this.scopeSessions()) {
+      query.addSelect(Fields.sessionPresenceOnly().as("ttdf_presenceonly"));
       query.addSelect(JSONFields
           .arrayAgg(EMPLOYEES.fields(EMPLOYEES.EMPL_PK, EMPLOYEES.EMPL_EXTERNAL_ID, EMPLOYEES.EMPL_GENDER, EMPLOYEES.EMPL_FIRSTNAME, EMPLOYEES.EMPL_SURNAME))
           .as("trainers"));
       query.addJoin(TRAININGS_TRAINERS, JoinType.LEFT_OUTER_JOIN, TRAININGS_TRAINERS.TRTR_TRNG_FK.eq(TRAININGS.TRNG_PK));
       query.addJoin(EMPLOYEES, JoinType.LEFT_OUTER_JOIN, EMPLOYEES.EMPL_PK.eq(TRAININGS_TRAINERS.TRTR_EMPL_FK));
       query.addGroupBy(TRAININGS.fields());
+      if (this.parameters.has(QueryParams.EMPLOYEE)) {
+        query.addGroupBy(TRAININGS_EMPLOYEES.fields());
+      }
       if (this.parameters.has(QueryParams.TRAINER)) {
         query.addConditions(DSL.exists(DSL.selectFrom(TRAININGS_TRAINERS).where(TRAININGS_TRAINERS.TRTR_TRNG_FK.eq(TRAININGS.TRNG_PK)
             .and(TRAININGS_TRAINERS.TRTR_EMPL_FK.eq(this.parameters.get(QueryParams.TRAINER))))));

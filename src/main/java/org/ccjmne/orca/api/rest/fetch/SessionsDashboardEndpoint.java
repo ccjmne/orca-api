@@ -12,6 +12,7 @@ import javax.ws.rs.Path;
 
 import org.ccjmne.orca.api.inject.business.QueryParams;
 import org.ccjmne.orca.api.inject.business.Restrictions;
+import org.ccjmne.orca.api.utils.Fields;
 import org.jooq.DSLContext;
 import org.jooq.DatePart;
 import org.jooq.Field;
@@ -44,7 +45,7 @@ public class SessionsDashboardEndpoint {
                            TRAININGS.TRNG_OUTCOME,
                            TRAININGS.TRNG_TRTY_FK,
                            DSL.trunc(TRAININGS.TRNG_DATE, DatePart.MONTH).as("month"),
-                           TRAININGS_EMPLOYEES.TREM_OUTCOME,
+                           Fields.effectiveTraineeOutcome(Fields.sessionPresenceOnly()).as(TRAININGS_EMPLOYEES.TREM_OUTCOME),
                            EMPLOYEES.EMPL_GENDER,
                            EMPLOYEES.EMPL_PERMANENT,
                            DSL.coalesce(DSL.arrayAgg(TRAININGS_TRAINERS.TRTR_EMPL_FK).filterWhere(TRAININGS_TRAINERS.TRTR_EMPL_FK.isNotNull()), DSL.array())

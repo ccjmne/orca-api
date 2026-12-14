@@ -127,13 +127,14 @@ public class SessionsEndpoint {
         throw new ForbiddenException("This user account is not allowed to manage sessions of that type.");
       }
       final TrainingtypesDefsRecord definition = SessionsEndpoint.effectiveDefinition(transactionCtx, type, date);
+      final var outcome = Fields.effectiveTraineeOutcome(DSL.val(definition.getTtdfPresenceonly()));
       SessionsEndpoint.validateOutcomes(
-                                        definition,
-                                        existing.getTrngOutcome(),
-                                        transactionCtx.select(TRAININGS_EMPLOYEES.TREM_OUTCOME)
-                                            .from(TRAININGS_EMPLOYEES)
-                                            .where(TRAININGS_EMPLOYEES.TREM_TRNG_FK.eq(this.sessionId))
-                                            .fetch(TRAININGS_EMPLOYEES.TREM_OUTCOME));
+                                         definition,
+                                         existing.getTrngOutcome(),
+                                         transactionCtx.select(outcome)
+                                             .from(TRAININGS_EMPLOYEES)
+                                             .where(TRAININGS_EMPLOYEES.TREM_TRNG_FK.eq(this.sessionId))
+                                             .fetch(outcome));
 
       transactionCtx
           .update(TRAININGS)
