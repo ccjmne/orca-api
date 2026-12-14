@@ -16,7 +16,8 @@ services:
   api:
     <<: *api
     container_name: orca-api-test
-    profiles: [normal]
+    ports:
+      - "8080:8080"
     environment:
       CATALINA_OPTS: >-
         -Ddb_host=orca-db-test

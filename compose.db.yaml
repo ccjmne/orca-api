@@ -1,0 +1,65 @@
+name: orca-db-local
+
+services:
+  db:
+    image: postgres:16
+    container_name: orca-db-test
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: orca_test
+    ports:
+      - '5432:5432'
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, '127.0.0.1', -U, postgres, -d, orca_test]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  restore-existing: &restore
+    image: postgres:18
+    profiles: [restore]
+    network_mode: container:orca-db-test
+    environment:
+      PGPASSWORD: postgres
+    volumes:
+      - type: bind
+        source: ./dump-peidf-202609211410.sql
+        target: /dump.archive
+        read_only: true
+        bind:
+          create_host_path: false
+    entrypoint: [sh, -ec]
+    command:
+      - |
+        pg_restore --no-owner --no-privileges --file=/tmp/archive.sql /dump.archive
+        cat > /tmp/restore.sql <<'SQL'
+        DO $$$$ BEGIN
+          PERFORM pg_advisory_xact_lock(hashtext('orca_test restore'));
+          IF EXISTS (SELECT FROM pg_catalog.pg_tables WHERE schemaname = 'public') THEN
+            RAISE EXCEPTION 'orca_test already contains tables; restore requires an empty database';
+          END IF;
+        END; $$$$;
+        SQL
+        # The PostgreSQL 18 dump sets a parameter that PostgreSQL 16 lacks.
+        sed '/^SET transaction_timeout = 0;$$/d' /tmp/archive.sql >> /tmp/restore.sql
+        timeout 60 sh -c 'until pg_isready -qh 127.0.0.1 -U postgres -d orca_test; do sleep 1; done'
+        psql -Xq -h 127.0.0.1 -U postgres -d orca_test --single-transaction -v ON_ERROR_STOP=1 \
+          -f /tmp/restore.sql \
+          -c 'CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;'
+
+  restore:
+    <<: *restore
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  default:
+    name: orca-test-network
+    external: ${ORCA_DB_NETWORK_EXTERNAL:-false}
+
+volumes:
+  data:
+    name: orca-db-test-data

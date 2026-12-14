@@ -16,7 +16,6 @@
   causes the application to replace database contents and may perform S3
   operations.
 - Confirm port `5432` is free before starting the local PostgreSQL container.
-- Bind services to `127.0.0.1`, not all interfaces.
 - Use one Maven build thread (`-T 1`) to avoid consuming excessive resources.
 
 ## Local Services
@@ -25,8 +24,8 @@ The established local environment uses:
 
 | Service | Container | Host address | Docker network |
 | --- | --- | --- | --- |
-| PostgreSQL 16 | `orca-db-test` | `127.0.0.1:5432` | `orca-test-network` |
-| Tomcat 9 / API | `orca-api-test` | `127.0.0.1:8080` | `orca-test-network` |
+| PostgreSQL 16 | `orca-db-test` | `0.0.0.0:5432` | `orca-test-network` |
+| Tomcat 9 / API | `orca-api-test` | `0.0.0.0:8080` | `orca-test-network` |
 
 Local database connection:
 
@@ -43,27 +42,30 @@ These are local test credentials only.
 Build the WAR and repository-owned Tomcat image:
 
 ```bash
-mvn -T 1 -DskipTests package
-docker compose --profile normal build
+mvn -T 1 package
+docker compose build
 ```
 
 Start the existing database, then run the API against restored `orca_test` data:
 
 ```bash
-docker start orca-db-test
-docker compose --profile normal up --detach api
+docker compose -f compose.db.yaml up -d
+docker compose up -d
 ```
+
+If the database container was created outside Compose, start it with
+`docker start orca-db-test` instead.
 
 Stop the API without stopping PostgreSQL:
 
 ```bash
-docker compose --profile normal down
+docker compose down
 ```
 
 Follow server logs:
 
 ```bash
-docker compose --profile normal logs --follow api
+docker compose logs --follow api
 ```
 
 Connect to PostgreSQL from the host:
@@ -120,7 +122,7 @@ docker compose --profile demo up --detach --build api-demo
 Stop it with:
 
 ```bash
-docker compose --profile demo down
+docker compose stop api-demo
 ```
 
 The built-in demo administrator credentials are:
@@ -135,81 +137,16 @@ not need a separate global CORS filter.
 
 ## One-Time Database Setup
 
-The current local dump is a PostgreSQL custom-format archive created by
-`pg_dump` 18 from PostgreSQL 16. It is named:
-
-```text
-dump-peidf-202609211410.sql
-```
-
-Despite the `.sql` extension, restore it with `pg_restore`, not directly with
-`psql`.
-
-Create an isolated PostgreSQL container and persistent volume:
+Put the local dump `dump-peidf-202609211410.sql` in the repository root, then
+start PostgreSQL and restore the dump into an empty database:
 
 ```bash
-docker pull postgres:16
-docker volume create orca-db-test-data
-docker run --detach \
-  --name orca-db-test \
-  --publish 127.0.0.1:5432:5432 \
-  --env POSTGRES_USER=postgres \
-  --env POSTGRES_PASSWORD=postgres \
-  --env POSTGRES_DB=orca_test \
-  --volume orca-db-test-data:/var/lib/postgresql/data \
-  postgres:16
+docker compose -f compose.db.yaml run --rm restore
 ```
 
-Wait until it is ready:
-
-```bash
-until docker exec orca-db-test \
-  pg_isready --username postgres --dbname orca_test >/dev/null 2>&1
-do
-  sleep 1
-done
-```
-
-`pg_dump` 18 emits `SET transaction_timeout`, which PostgreSQL 16 does not
-recognize. Restore by rendering the archive as SQL and removing only that
-setting:
-
-```bash
-set -o pipefail
-pg_restore --no-owner --no-privileges --file=- \
-  dump-peidf-202609211410.sql \
-  | perl -ne 'print unless /^SET transaction_timeout = 0;$/' \
-  | PGPASSWORD=postgres psql \
-      --host 127.0.0.1 \
-      --port 5432 \
-      --username postgres \
-      --dbname orca_test \
-      --set ON_ERROR_STOP=1
-```
-
-To replace an existing local database before restoring:
-
-```bash
-docker exec orca-db-test dropdb --username postgres --if-exists orca_test
-docker exec orca-db-test createdb --username postgres orca_test
-```
-
-Then run the restore pipeline above.
-
-Database extensions are not included by this dump. Recreate them after every
-database replacement:
-
-```bash
-PGPASSWORD=postgres psql \
-  --host 127.0.0.1 \
-  --port 5432 \
-  --username postgres \
-  --dbname orca_test \
-  --no-psqlrc \
-  --set ON_ERROR_STOP=1 \
-  --command='CREATE EXTENSION IF NOT EXISTS unaccent;' \
-  --command='CREATE EXTENSION IF NOT EXISTS pg_trgm;'
-```
+For a database container created outside Compose, start it first and use
+`restore-existing` in place of `restore`. Both commands refuse to overwrite a
+database that already contains tables and create the required extensions.
 
 Basic post-restore checks:
 
@@ -266,7 +203,7 @@ The generated artifact must match the schema being used by the API.
 After installing the codegen artifact:
 
 ```bash
-mvn -T 1 -DskipTests package
+mvn -T 1 package
 ```
 
 The output is:
@@ -277,8 +214,8 @@ target/api.war
 
 ## One-Time API Setup
 
-The Compose services use the existing private Docker network. Create it and
-attach PostgreSQL if that was not already done:
+The database Compose file sets up `orca-test-network`. For a database container
+created outside Compose, create the network and attach PostgreSQL if needed:
 
 ```bash
 docker network create orca-test-network
@@ -292,7 +229,7 @@ PostgreSQL uses port `5432` on both the Docker network and the host.
 Rebuild the WAR and recreate whichever API service is active:
 
 ```bash
-mvn -T 1 -DskipTests package
+mvn -T 1 package
 docker compose --profile demo up --detach --build --force-recreate api-demo
 ```
 
