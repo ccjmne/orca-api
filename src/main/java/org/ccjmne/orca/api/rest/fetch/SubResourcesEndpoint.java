@@ -127,12 +127,19 @@ public class SubResourcesEndpoint {
   @GET
   @Path("session-types/{session-type}/definitions")
   public Result<? extends Record> getSessionTypeDefinitions() {
+    if (this.adminHints && !this.restrictions.canManageCertificates()) {
+      throw new ForbiddenException("This account is not allowed to enable admin hints for this request.");
+    }
+
     final Integer type = this.ctx.select(TRAININGTYPES.TRTY_PK)
         .from(TRAININGTYPES)
         .where(TRAININGTYPES.TRTY_PK.eq(this.sessionType))
         .fetchOptional(TRAININGTYPES.TRTY_PK)
         .orElseThrow(() -> new org.jooq.exception.NoDataFoundException("No such session type."));
-    return this.ctx.select(TRAININGTYPES_DEFS.fields())
+    final Field<?>[] fields = this.adminHints ? Fields.concat(TRAININGTYPES_DEFS.fields(), DSL.selectCount().from(TRAININGS)
+        .where(TRAININGTYPES_DEFS.TTDF_PK.eq(Fields.selectTypeDefinition(TRAININGS.TRNG_TRTY_FK, TRAININGS.TRNG_DATE)))
+        .asField("sessions_count")) : TRAININGTYPES_DEFS.fields();
+    return this.ctx.select(fields)
         .select(JSONFields.arrayAggOrderBy(CERTIFICATES.CERT_ORDER.asc(), Fields.concat(CERTIFICATES.fields(), TRAININGTYPES_CERTIFICATES.TTCE_DURATION))
             .as("certificates"))
         .from(TRAININGTYPES_DEFS)
