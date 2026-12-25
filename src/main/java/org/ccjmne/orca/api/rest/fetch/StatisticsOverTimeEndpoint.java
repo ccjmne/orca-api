@@ -22,6 +22,7 @@ import org.eclipse.jdt.annotation.NonNull;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.JoinType;
+import org.jooq.JSONB;
 import org.jooq.Record;
 import org.jooq.Record1;
 import org.jooq.Result;
@@ -40,6 +41,8 @@ import com.google.common.base.MoreObjects;
 public class StatisticsOverTimeEndpoint {
 
   private static final String DATE_SERIES_FIELD_NAME = "date";
+  private static final JSONB  EMPTY_SITE_STATS       = JSONB.valueOf(
+      "{\"status\":\"ok\",\"valid\":0,\"invalid\":0,\"percent\":0,\"target\":0,\"of\":0,\"missing\":0,\"lasting\":0,\"expiring\":0,\"expired\":0,\"voided\":0}");
 
   private final DSLContext          ctx;
   private final QueryParams         parameters;
@@ -76,8 +79,11 @@ public class StatisticsOverTimeEndpoint {
   public Result<? extends Record> getSiteStatsOverTime() {
     final Table<Record> sites = this.resourcesSelection.scopeSites().asTable();
     final Table<? extends Record> stats = this.statisticsSelection.selectSitesStats().asTable();
-    return this.ctx.fetch(this.seriesify(DSL.select().from(sites).leftOuterJoin(stats)
-        .on(stats.field(SITES_EMPLOYEES.SIEM_SITE_FK).eq(sites.field(SITES.SITE_PK))).asTable(), Fields.SITES_STATS_FIELDS));
+    final Table<? extends Record> siteStats = DSL.select().from(sites).leftOuterJoin(stats)
+        .on(stats.field(SITES_EMPLOYEES.SIEM_SITE_FK).eq(sites.field(SITES.SITE_PK))).asTable();
+    final Field<JSONB> emptyStats = DSL.select(JSONFields.objectAgg(CERTIFICATES.CERT_PK, DSL.val(EMPTY_SITE_STATS)))
+        .from(sites).crossJoin(CERTIFICATES).asField();
+    return this.ctx.fetch(this.seriesify(siteStats, Fields.SITES_STATS_FIELDS, emptyStats));
   }
 
   @GET
@@ -101,14 +107,18 @@ public class StatisticsOverTimeEndpoint {
   }
 
   private SelectQuery<? extends Record> seriesify(final Table<? extends Record> stats, final String[] fields) {
+    return this.seriesify(stats, fields, DSL.val(JSONB.valueOf("{}")));
+  }
+
+  private SelectQuery<? extends Record> seriesify(final Table<? extends Record> stats, final String[] fields, final Field<JSONB> fallback) {
     final Table<Record1<@NonNull LocalDate>> dates = DSL.select(this.date)
         .union(DSL.select(this.parameters.get(QueryParams.TO_OR_TODAY)))
         .asTable();
+    final Field<JSONB> aggregation = JSONFields
+        .objectAgg(MoreObjects.firstNonNull(stats.field(CERTIFICATES.CERT_PK), stats.field(TRAININGTYPES_CERTIFICATES.TTCE_CERT_FK)), stats.fields(fields));
     return DSL
         .select(dates.field(this.date))
-        .select(JSONFields
-            .objectAgg(MoreObjects.firstNonNull(stats.field(CERTIFICATES.CERT_PK), stats.field(TRAININGTYPES_CERTIFICATES.TTCE_CERT_FK)), stats.fields(fields))
-            .as("stats"))
+        .select(DSL.coalesce(DSL.<JSONB>nullif(aggregation, DSL.val(JSONB.valueOf("{}"))), fallback).as("stats"))
         .from(dates)
         .leftOuterJoin(DSL.lateral(stats)).on(DSL.noCondition())
         .groupBy(this.date)
