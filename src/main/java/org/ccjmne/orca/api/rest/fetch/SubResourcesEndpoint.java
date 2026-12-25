@@ -88,8 +88,8 @@ public class SubResourcesEndpoint {
   }
 
   /**
-   * Enabling {@link QueryParams#INCLUDE_ADMIN_HINTS} adds associated sessions
-   * count.
+   * Enabling {@link QueryParams#INCLUDE_ADMIN_HINTS} adds session and
+   * definition counts.
    */
   @GET
   @Path("session-types")
@@ -114,6 +114,9 @@ public class SubResourcesEndpoint {
                            ? this.ctx
                                .select(types.fields())
                                .select(DSL.count(TRAININGS.TRNG_PK).as("sessions_count"))
+                               .select(DSL.selectCount().from(TRAININGTYPES_DEFS)
+                                   .where(TRAININGTYPES_DEFS.TTDF_TRTY_FK.eq(types.field(TRAININGTYPES.TRTY_PK)))
+                                   .asField("versions_count"))
                                .from(types)
                                .leftJoin(TRAININGS).on(TRAININGS.TRNG_TRTY_FK.eq(types.field(TRAININGTYPES.TRTY_PK)))
                                .groupBy(types.fields())
