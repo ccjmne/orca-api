@@ -66,6 +66,16 @@ public class CertificatesEndpoint {
   }
 
   @DELETE
+  @Path("{certificate}/owner/{session-type}")
+  public void releaseCert() {
+    if (this.ctx.update(CERTIFICATES)
+        .setNull(CERTIFICATES.CERT_TRTY_FK)
+        .where(CERTIFICATES.CERT_PK.eq(this.cert))
+        .and(CERTIFICATES.CERT_TRTY_FK.eq(this.trty))
+        .execute() != 1) throw new NoDataFoundException("No such reserved certificate for that training type.");
+  }
+
+  @DELETE
   @Path("{certificate}")
   public void deleteCert() {
     Transactions.with(this.ctx, tx -> {
