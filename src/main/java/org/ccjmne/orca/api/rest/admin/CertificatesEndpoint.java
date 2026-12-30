@@ -53,14 +53,7 @@ public class CertificatesEndpoint {
   @POST
   @Consumes(MediaType.APPLICATION_JSON)
   public Integer createCert(final Map<String, Object> cert) {
-    return this.ctx
-        .insertInto(CERTIFICATES)
-        .set(CERTIFICATES.CERT_NAME,   (String)  cert.get(CERTIFICATES.CERT_NAME.getName()))
-        .set(CERTIFICATES.CERT_SHORT,  (String)  cert.get(CERTIFICATES.CERT_SHORT.getName()))
-        .set(CERTIFICATES.CERT_TARGET, (Integer) cert.get(CERTIFICATES.CERT_TARGET.getName()))
-        .set(CERTIFICATES.CERT_ORDER,  DSL.select(DSL.coalesce(DSL.max(CERTIFICATES.CERT_ORDER), DSL.zero()).plus(DSL.one())).from(CERTIFICATES))
-        .returning(CERTIFICATES.CERT_PK)
-        .fetchOne().getValue(CERTIFICATES.CERT_PK);
+    return CertificatesEndpoint.insertCertificate(this.ctx, cert, null);
   }
 
   @PUT
@@ -128,17 +121,8 @@ public class CertificatesEndpoint {
           .fetchOne().getValue(TRAININGTYPES_DEFS.TTDF_PK);
 
       if (trty.containsKey(CERTIFICATES.CERT_SHORT.getName())) {
-        final var cert = tx
-            .insertInto(CERTIFICATES)
-            .set(CERTIFICATES.CERT_NAME,    (String)  trty.get(CERTIFICATES.CERT_NAME.getName()))
-            .set(CERTIFICATES.CERT_SHORT,   (String)  trty.get(CERTIFICATES.CERT_SHORT.getName()))
-            .set(CERTIFICATES.CERT_TARGET,  (Integer) trty.get(CERTIFICATES.CERT_TARGET.getName()))
-            .set(CERTIFICATES.CERT_ORDER,   DSL.select(DSL.coalesce(DSL.max(CERTIFICATES.CERT_ORDER), DSL.zero()).plus(DSL.one())).from(CERTIFICATES))
-            .set(CERTIFICATES.CERT_TRTY_FK, id)
-            .returning(CERTIFICATES.CERT_PK)
-            .fetchOne().getValue(CERTIFICATES.CERT_PK);
         ((List<Map<String, Integer>>) trty.computeIfAbsent("certificates", key -> new ArrayList<>()))
-            .add(Map.of(CERTIFICATES.CERT_PK.getName(), cert,
+            .add(Map.of(CERTIFICATES.CERT_PK.getName(), CertificatesEndpoint.insertCertificate(tx, trty, id),
                     TRAININGTYPES_CERTIFICATES.TTCE_DURATION.getName(),
                     (Integer) trty.get(TRAININGTYPES_CERTIFICATES.TTCE_DURATION.getName())));
       }
@@ -194,6 +178,26 @@ public class CertificatesEndpoint {
           .and(TRAININGTYPES_DEFS.TTDF_TRTY_FK.eq(this.trty))
           .execute() != 1) throw new NoDataFoundException("No such definition for that training type.");
       CertificatesEndpoint.replaceTtce(tx, id, this.trty.getValue(), ttdf);
+    });
+  }
+
+  @POST
+  @Path("session-types/{session-type}/definitions/{definition}/certificates")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public Integer createReservedCert(@PathParam("definition") final Integer id, final Map<String, Object> data) {
+    final var duration = data.get(TRAININGTYPES_CERTIFICATES.TTCE_DURATION.getName());
+    if (!(duration instanceof Integer) || (Integer) duration < 0) {
+      throw new IllegalArgumentException("Certificate durations must be non-negative integers.");
+    }
+    return Transactions.with(this.ctx, tx -> {
+      if (!tx.fetchExists(TRAININGTYPES_DEFS, TRAININGTYPES_DEFS.TTDF_PK.eq(id).and(TRAININGTYPES_DEFS.TTDF_TRTY_FK.eq(this.trty)))) {
+        throw new NoDataFoundException("No such definition for that training type.");
+      }
+      final var cert = CertificatesEndpoint.insertCertificate(tx, data, this.trty.getValue());
+      tx.insertInto(TRAININGTYPES_CERTIFICATES,
+          TRAININGTYPES_CERTIFICATES.TTCE_TTDF_FK, TRAININGTYPES_CERTIFICATES.TTCE_CERT_FK, TRAININGTYPES_CERTIFICATES.TTCE_DURATION)
+          .values(id, cert, (Integer) duration).execute();
+      return cert;
     });
   }
 
@@ -261,5 +265,17 @@ public class CertificatesEndpoint {
         throw new IllegalArgumentException("A certificate cannot be associated with this training type.");
       }
     }
+  }
+
+  private static Integer insertCertificate(final DSLContext ctx, final Map<String, Object> cert, final Integer owner) {
+    return ctx
+        .insertInto(CERTIFICATES)
+        .set(CERTIFICATES.CERT_NAME,    (String)  cert.get(CERTIFICATES.CERT_NAME.getName()))
+        .set(CERTIFICATES.CERT_SHORT,   (String)  cert.get(CERTIFICATES.CERT_SHORT.getName()))
+        .set(CERTIFICATES.CERT_TARGET,  (Integer) cert.get(CERTIFICATES.CERT_TARGET.getName()))
+        .set(CERTIFICATES.CERT_ORDER,   DSL.select(DSL.coalesce(DSL.max(CERTIFICATES.CERT_ORDER), DSL.zero()).plus(DSL.one())).from(CERTIFICATES))
+        .set(CERTIFICATES.CERT_TRTY_FK, owner)
+        .returning(CERTIFICATES.CERT_PK)
+        .fetchOne().getValue(CERTIFICATES.CERT_PK);
   }
 }
