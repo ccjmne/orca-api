@@ -131,11 +131,6 @@ public class SubResourcesEndpoint {
       throw new ForbiddenException("This account is not allowed to enable admin hints for this request.");
     }
 
-    final Integer type = this.ctx.select(TRAININGTYPES.TRTY_PK)
-        .from(TRAININGTYPES)
-        .where(TRAININGTYPES.TRTY_PK.eq(this.sessionType))
-        .fetchOptional(TRAININGTYPES.TRTY_PK)
-        .orElseThrow(() -> new org.jooq.exception.NoDataFoundException("No such session type."));
     final Field<?>[] fields = this.adminHints ? Fields.concat(TRAININGTYPES_DEFS.fields(), DSL.selectCount().from(TRAININGS)
         .where(TRAININGTYPES_DEFS.TTDF_PK.eq(Fields.selectTypeDefinition(TRAININGS.TRNG_TRTY_FK, TRAININGS.TRNG_DATE)))
         .asField("sessions_count")) : TRAININGTYPES_DEFS.fields();
@@ -145,7 +140,7 @@ public class SubResourcesEndpoint {
         .from(TRAININGTYPES_DEFS)
         .leftJoin(TRAININGTYPES_CERTIFICATES).on(TRAININGTYPES_CERTIFICATES.TTCE_TTDF_FK.eq(TRAININGTYPES_DEFS.TTDF_PK))
         .leftJoin(CERTIFICATES).on(CERTIFICATES.CERT_PK.eq(TRAININGTYPES_CERTIFICATES.TTCE_CERT_FK))
-        .where(TRAININGTYPES_DEFS.TTDF_TRTY_FK.eq(type))
+        .where(TRAININGTYPES_DEFS.TTDF_TRTY_FK.eq(this.sessionType))
         .groupBy(TRAININGTYPES_DEFS.fields())
         .orderBy(TRAININGTYPES_DEFS.TTDF_EFFECTIVE_FROM.asc())
         .fetch();

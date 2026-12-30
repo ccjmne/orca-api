@@ -224,15 +224,9 @@ public class UsersEndpoint {
    * Not part of the exposed API. Used by {@link UserEndpoint} only.
    */
   public static void changeIdImpl(final String user_id, final String newId, final DSLContext ctx) {
-    Transactions.with(ctx, transactionCtx -> {
-      if (transactionCtx.fetchExists(USERS, USERS.USER_ID.ne(user_id).and(USERS.USER_ID.eq(newId)))) {
-        throw new IllegalArgumentException(String.format("The ID '%s' is already attributed to another user and thus is not available.", newId));
-      }
-
-      if (0 == transactionCtx.update(USERS).set(USERS.USER_ID, newId).where(USERS.USER_ID.eq(user_id)).execute()) {
-        throw new IllegalArgumentException(String.format("The user '%s' does not exist.", user_id));
-      }
-    });
+    if (0 == ctx.update(USERS).set(USERS.USER_ID, newId).where(USERS.USER_ID.eq(user_id)).execute()) {
+      throw new IllegalArgumentException(String.format("The user '%s' does not exist.", user_id));
+    }
   }
 
   @DELETE

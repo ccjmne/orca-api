@@ -168,7 +168,8 @@ public class ResourcesSelection {
                 ? Fields.effectiveTraineeOutcome(Fields.sessionPresenceOnly()).as(field) : field)
             .toArray(Field<?>[]::new));
         query.addJoin(TRAININGS_EMPLOYEES, TRAININGS_EMPLOYEES.TREM_TRNG_FK.eq(TRAININGS.TRNG_PK)
-            .and(TRAININGS_EMPLOYEES.TREM_EMPL_FK.eq(this.parameters.get(QueryParams.EMPLOYEE))));
+            .and(TRAININGS_EMPLOYEES.TREM_EMPL_FK.eq(this.parameters.get(QueryParams.EMPLOYEE)))
+            .and(TRAININGS_EMPLOYEES.TREM_EMPL_FK.ne(Constants.EMPLOYEE_ROOT)));
       }
 
       this.parameters.get(QueryParams.TRAINEES).forEach(t -> query.addConditions(DSL.exists(DSL.selectFrom(TRAININGS_EMPLOYEES)

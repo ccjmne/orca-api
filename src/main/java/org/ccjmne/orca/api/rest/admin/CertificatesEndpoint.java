@@ -24,7 +24,6 @@ import javax.ws.rs.core.MediaType;
 import org.ccjmne.orca.api.inject.business.QueryParams;
 import org.ccjmne.orca.api.inject.business.Restrictions;
 import org.ccjmne.orca.api.utils.Fields;
-import org.ccjmne.orca.api.utils.ParamsAssertion;
 import org.ccjmne.orca.api.utils.Transactions;
 import org.jooq.DSLContext;
 import org.jooq.Param;
@@ -36,18 +35,16 @@ import org.jooq.impl.DSL;
 @Path("certificates")
 public class CertificatesEndpoint {
 
-  private final DSLContext      ctx;
-  private final ParamsAssertion ensure;
-  private final Param<Integer>  cert;
-  private final Param<Integer>  trty;
+  private final DSLContext     ctx;
+  private final Param<Integer> cert;
+  private final Param<Integer> trty;
 
   @Inject
-  public CertificatesEndpoint(final DSLContext ctx, final Restrictions restrictions, final ParamsAssertion ensure, final QueryParams params) {
+  public CertificatesEndpoint(final DSLContext ctx, final Restrictions restrictions, final QueryParams params) {
     if (!restrictions.canManageCertificates()) throw new ForbiddenException();
-    this.ctx    = ctx;
-    this.ensure = ensure;
-    this.cert   = params.get(QueryParams.CERTIFICATE);
-    this.trty   = params.get(QueryParams.SESSION_TYPE);
+    this.ctx  = ctx;
+    this.cert = params.get(QueryParams.CERTIFICATE);
+    this.trty = params.get(QueryParams.SESSION_TYPE);
   }
 
   @POST
@@ -60,21 +57,19 @@ public class CertificatesEndpoint {
   @Path("{certificate}")
   @Consumes(MediaType.APPLICATION_JSON)
   public void updateCert(final Map<String, Object> cert) {
-    this.ensure.resourceExists(QueryParams.CERTIFICATE, this.ctx);
-    this.ctx.update(CERTIFICATES)
+    if (this.ctx.update(CERTIFICATES)
         .set(CERTIFICATES.CERT_NAME,   (String)  cert.get(CERTIFICATES.CERT_NAME.getName()))
         .set(CERTIFICATES.CERT_SHORT,  (String)  cert.get(CERTIFICATES.CERT_SHORT.getName()))
         .set(CERTIFICATES.CERT_TARGET, (Integer) cert.get(CERTIFICATES.CERT_TARGET.getName()))
         .where(CERTIFICATES.CERT_PK.eq(this.cert))
-        .execute();
+        .execute() != 1) throw new NoDataFoundException("No such certificate.");
   }
 
   @DELETE
   @Path("{certificate}")
   public void deleteCert() {
     Transactions.with(this.ctx, tx -> {
-      this.ensure.resourceExists(QueryParams.CERTIFICATE, tx);
-      tx.delete(CERTIFICATES).where(CERTIFICATES.CERT_PK.eq(this.cert)).execute();
+      if (tx.delete(CERTIFICATES).where(CERTIFICATES.CERT_PK.eq(this.cert)).execute() != 1) throw new NoDataFoundException("No such certificate.");
       tx.execute(Fields.cleanupSequence(CERTIFICATES, CERTIFICATES.CERT_PK, CERTIFICATES.CERT_ORDER));
     });
   }
@@ -136,11 +131,10 @@ public class CertificatesEndpoint {
   @Path("session-types/{session-type}")
   @Consumes(MediaType.APPLICATION_JSON)
   public void updateTrty(final Map<String, Object> trty) {
-    this.ensure.resourceExists(QueryParams.SESSION_TYPE, this.ctx);
-    this.ctx.update(TRAININGTYPES)
+    if (this.ctx.update(TRAININGTYPES)
         .set(TRAININGTYPES.TRTY_NAME, (String) trty.get(TRAININGTYPES.TRTY_NAME.getName()))
         .where(TRAININGTYPES.TRTY_PK.eq(this.trty))
-        .execute();
+        .execute() != 1) throw new NoDataFoundException("No such training type.");
   }
 
   @POST
@@ -214,8 +208,7 @@ public class CertificatesEndpoint {
   @Path("session-types/{session-type}")
   public void deleteTrty() {
     Transactions.with(this.ctx, tx -> {
-      this.ensure.resourceExists(QueryParams.SESSION_TYPE, tx);
-      tx.delete(TRAININGTYPES).where(TRAININGTYPES.TRTY_PK.eq(this.trty)).execute();
+      if (tx.delete(TRAININGTYPES).where(TRAININGTYPES.TRTY_PK.eq(this.trty)).execute() != 1) throw new NoDataFoundException("No such training type.");
       tx.execute(Fields.cleanupSequence(TRAININGTYPES, TRAININGTYPES.TRTY_PK, TRAININGTYPES.TRTY_ORDER));
       tx.execute(Fields.cleanupSequence(CERTIFICATES, CERTIFICATES.CERT_PK, CERTIFICATES.CERT_ORDER));
     });
