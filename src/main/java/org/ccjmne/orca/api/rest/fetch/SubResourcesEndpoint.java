@@ -64,7 +64,7 @@ public class SubResourcesEndpoint {
 
   /**
    * Enabling {@link QueryParams#INCLUDE_ADMIN_HINTS} adds associated
-   * session-types count.
+   * session types, as well as the number of definitions using each certificate.
    */
   @GET
   @Path("certificates")
@@ -73,15 +73,17 @@ public class SubResourcesEndpoint {
       throw new ForbiddenException("This account is not allowed to enable admin hints for this request.");
     }
 
+    final var def = TRAININGTYPES_DEFS.as("assigned");
     return this.adminHints
                            ? this.ctx
                                .select(CERTIFICATES.fields())
+                               .select(DSL.count(TRAININGTYPES_CERTIFICATES.TTCE_TTDF_FK).as("versions_count"))
                                .select(JSONFields.arrayAggOrderBy(TRAININGTYPES.TRTY_ORDER.asc(), TRAININGTYPES.fields()).as("session_types"))
                                 .from(CERTIFICATES)
                                 .leftJoin(TRAININGTYPES_CERTIFICATES).on(TRAININGTYPES_CERTIFICATES.TTCE_CERT_FK.eq(CERTIFICATES.CERT_PK))
-                                .leftJoin(TRAININGTYPES_DEFS).on(TRAININGTYPES_DEFS.TTDF_PK.eq(TRAININGTYPES_CERTIFICATES.TTCE_TTDF_FK)
-                                    .and(TRAININGTYPES_DEFS.TTDF_PK.eq(Fields.selectTypeDefinition(TRAININGTYPES_DEFS.TTDF_TRTY_FK, this.date))))
-                                .leftJoin(TRAININGTYPES).on(TRAININGTYPES.TRTY_PK.eq(TRAININGTYPES_DEFS.TTDF_TRTY_FK))
+                                .leftJoin(def).on(def.TTDF_PK.eq(TRAININGTYPES_CERTIFICATES.TTCE_TTDF_FK)
+                                    .and(def.TTDF_PK.eq(Fields.selectTypeDefinition(def.TTDF_TRTY_FK, this.date))))
+                                .leftJoin(TRAININGTYPES).on(TRAININGTYPES.TRTY_PK.eq(def.TTDF_TRTY_FK))
                                .groupBy(CERTIFICATES.fields())
                                .fetchMap(CERTIFICATES.CERT_PK)
                            : this.ctx.selectFrom(CERTIFICATES).fetchMap(CERTIFICATES.CERT_PK);
