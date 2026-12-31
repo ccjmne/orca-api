@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import javax.inject.Inject;
+import javax.ws.rs.ClientErrorException;
 import javax.ws.rs.Consumes;
 import javax.ws.rs.DELETE;
 import javax.ws.rs.ForbiddenException;
@@ -20,6 +21,7 @@ import javax.ws.rs.PUT;
 import javax.ws.rs.Path;
 import javax.ws.rs.PathParam;
 import javax.ws.rs.core.MediaType;
+import javax.ws.rs.core.Response.Status;
 
 import org.ccjmne.orca.api.inject.business.QueryParams;
 import org.ccjmne.orca.api.inject.business.Restrictions;
@@ -63,6 +65,20 @@ public class CertificatesEndpoint {
         .set(CERTIFICATES.CERT_TARGET, (Integer) cert.get(CERTIFICATES.CERT_TARGET.getName()))
         .where(CERTIFICATES.CERT_PK.eq(this.cert))
         .execute() != 1) throw new NoDataFoundException("No such certificate.");
+  }
+
+  @PUT
+  @Path("{certificate}/owner/{session-type}")
+  public void linkCert() {
+    Transactions.with(this.ctx, tx -> {
+      tx.select(CERTIFICATES.CERT_PK).from(CERTIFICATES).where(CERTIFICATES.CERT_PK.eq(this.cert)).forUpdate().fetchSingle();
+      if (tx.update(CERTIFICATES)
+          .set(CERTIFICATES.CERT_TRTY_FK, this.trty)
+          .where(CERTIFICATES.CERT_PK.eq(this.cert))
+          .and(CERTIFICATES.CERT_TRTY_FK.isNull().or(CERTIFICATES.CERT_TRTY_FK.eq(this.trty)))
+          .and(Fields.reservable(this.trty))
+          .execute() != 1) throw new ClientErrorException(Status.CONFLICT);
+    });
   }
 
   @DELETE
@@ -244,6 +260,13 @@ public class CertificatesEndpoint {
     final var certs = (List<Map<String, Integer>>) data.getOrDefault("certificates", Collections.EMPTY_LIST);
     if (certs.stream().anyMatch(cert -> cert.get(TRAININGTYPES_CERTIFICATES.TTCE_DURATION.getName()).intValue() < 0)) {
       throw new IllegalArgumentException("Certificate durations cannot be negative.");
+    }
+
+    if (!certs.isEmpty()) {
+      tx.select(CERTIFICATES.CERT_PK).from(CERTIFICATES)
+          .where(CERTIFICATES.CERT_PK.in(certs.stream().map(cert -> cert.get(CERTIFICATES.CERT_PK.getName())).toArray(Integer[]::new)))
+          .forShare() // Prevent concurrent reservations until the certificate assignments are saved
+          .fetch();
     }
 
     tx.deleteFrom(TRAININGTYPES_CERTIFICATES)
