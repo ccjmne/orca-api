@@ -159,11 +159,24 @@ public class CertificatesEndpoint {
   @PUT
   @Path("session-types/{session-type}")
   @Consumes(MediaType.APPLICATION_JSON)
-  public void updateTrty(final Map<String, Object> trty) {
-    if (this.ctx.update(TRAININGTYPES)
-        .set(TRAININGTYPES.TRTY_NAME, (String) trty.get(TRAININGTYPES.TRTY_NAME.getName()))
-        .where(TRAININGTYPES.TRTY_PK.eq(this.trty))
-        .execute() != 1) throw new NoDataFoundException("No such training type.");
+  @SuppressWarnings("unchecked")
+  public void updateTrty(final Map<String, Object> data) {
+    Transactions.with(this.ctx, tx -> {
+      final var trty = (Map<String, Object>) data.getOrDefault("identity", data);
+      final var name = (String) trty.get(TRAININGTYPES.TRTY_NAME.getName());
+      final var cert = (Integer) trty.get(CERTIFICATES.CERT_PK.getName());
+      if (tx.update(TRAININGTYPES).set(TRAININGTYPES.TRTY_NAME, name)
+          .where(TRAININGTYPES.TRTY_PK.eq(this.trty))
+          .execute() != 1) throw new NoDataFoundException("No such training type.");
+      if (cert != null && tx.update(CERTIFICATES)
+          .set(CERTIFICATES.CERT_NAME, name)
+          .set(CERTIFICATES.CERT_SHORT, (String) trty.get(CERTIFICATES.CERT_SHORT.getName()))
+          .where(CERTIFICATES.CERT_PK.eq(cert))
+          .and(CERTIFICATES.CERT_TRTY_FK.eq(this.trty))
+          .execute() != 1) throw new ClientErrorException(Status.CONFLICT);
+      final var definition = (Map<String, Object>) data.get("definition");
+      if (definition != null) this.updateTtdf(tx, (Integer) definition.get(TRAININGTYPES_DEFS.TTDF_PK.getName()), definition);
+    });
   }
 
   @POST
@@ -190,18 +203,20 @@ public class CertificatesEndpoint {
   @Path("session-types/{session-type}/definitions/{definition}")
   @Consumes(MediaType.APPLICATION_JSON)
   public void updateTtdf(@PathParam("definition") final Integer id, final Map<String, Object> ttdf) {
-    Transactions.with(this.ctx, tx -> {
-      if (tx.update(TRAININGTYPES_DEFS)
-          .set(TRAININGTYPES_DEFS.TTDF_EFFECTIVE_FROM,
-               DSL.field("{0}::date", LocalDate.class, (String)  ttdf.get(TRAININGTYPES_DEFS.TTDF_EFFECTIVE_FROM.getName())))
-          .set(TRAININGTYPES_DEFS.TTDF_PRESENCEONLY,   (Boolean) ttdf.get(TRAININGTYPES_DEFS.TTDF_PRESENCEONLY.getName()))
-          .set(TRAININGTYPES_DEFS.TTDF_EXTENDVALIDITY, (Boolean) ttdf.get(TRAININGTYPES_DEFS.TTDF_EXTENDVALIDITY.getName()))
-          .set(TRAININGTYPES_DEFS.TTDF_CERTIFIED,      (Boolean) ttdf.get(TRAININGTYPES_DEFS.TTDF_CERTIFIED.getName()))
-          .where(TRAININGTYPES_DEFS.TTDF_PK.eq(id))
-          .and(TRAININGTYPES_DEFS.TTDF_TRTY_FK.eq(this.trty))
-          .execute() != 1) throw new NoDataFoundException("No such definition for that training type.");
-      CertificatesEndpoint.replaceTtce(tx, id, this.trty.getValue(), ttdf);
-    });
+    Transactions.with(this.ctx, tx -> { this.updateTtdf(tx, id, ttdf); });
+  }
+
+  private void updateTtdf(final DSLContext tx, final Integer id, final Map<String, Object> ttdf) {
+    if (tx.update(TRAININGTYPES_DEFS)
+        .set(TRAININGTYPES_DEFS.TTDF_EFFECTIVE_FROM,
+             DSL.field("{0}::date", LocalDate.class, (String) ttdf.get(TRAININGTYPES_DEFS.TTDF_EFFECTIVE_FROM.getName())))
+        .set(TRAININGTYPES_DEFS.TTDF_PRESENCEONLY,   (Boolean) ttdf.get(TRAININGTYPES_DEFS.TTDF_PRESENCEONLY.getName()))
+        .set(TRAININGTYPES_DEFS.TTDF_EXTENDVALIDITY, (Boolean) ttdf.get(TRAININGTYPES_DEFS.TTDF_EXTENDVALIDITY.getName()))
+        .set(TRAININGTYPES_DEFS.TTDF_CERTIFIED,      (Boolean) ttdf.get(TRAININGTYPES_DEFS.TTDF_CERTIFIED.getName()))
+        .where(TRAININGTYPES_DEFS.TTDF_PK.eq(id))
+        .and(TRAININGTYPES_DEFS.TTDF_TRTY_FK.eq(this.trty))
+        .execute() != 1) throw new NoDataFoundException("No such definition for that training type.");
+    CertificatesEndpoint.replaceTtce(tx, id, this.trty.getValue(), ttdf);
   }
 
   @DELETE
