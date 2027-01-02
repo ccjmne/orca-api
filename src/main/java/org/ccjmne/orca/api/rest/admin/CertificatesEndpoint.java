@@ -204,26 +204,6 @@ public class CertificatesEndpoint {
     });
   }
 
-  @POST
-  @Path("session-types/{session-type}/definitions/{definition}/certificates")
-  @Consumes(MediaType.APPLICATION_JSON)
-  public Integer createReservedCert(@PathParam("definition") final Integer id, final Map<String, Object> data) {
-    final var duration = data.get(TRAININGTYPES_CERTIFICATES.TTCE_DURATION.getName());
-    if (!(duration instanceof Integer) || (Integer) duration < 0) {
-      throw new IllegalArgumentException("Certificate durations must be non-negative integers.");
-    }
-    return Transactions.with(this.ctx, tx -> {
-      if (!tx.fetchExists(TRAININGTYPES_DEFS, TRAININGTYPES_DEFS.TTDF_PK.eq(id).and(TRAININGTYPES_DEFS.TTDF_TRTY_FK.eq(this.trty)))) {
-        throw new NoDataFoundException("No such definition for that training type.");
-      }
-      final var cert = CertificatesEndpoint.insertCertificate(tx, data, this.trty.getValue());
-      tx.insertInto(TRAININGTYPES_CERTIFICATES,
-          TRAININGTYPES_CERTIFICATES.TTCE_TTDF_FK, TRAININGTYPES_CERTIFICATES.TTCE_CERT_FK, TRAININGTYPES_CERTIFICATES.TTCE_DURATION)
-          .values(id, cert, (Integer) duration).execute();
-      return cert;
-    });
-  }
-
   @DELETE
   @Path("session-types/{session-type}/definitions/{definition}")
   public void deleteTtdf(@PathParam("definition") final Integer id) {
