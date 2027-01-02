@@ -71,24 +71,27 @@ public class CertificatesEndpoint {
   @Path("{certificate}/owner/{session-type}")
   public void linkCert() {
     Transactions.with(this.ctx, tx -> {
-      tx.select(CERTIFICATES.CERT_PK).from(CERTIFICATES).where(CERTIFICATES.CERT_PK.eq(this.cert)).forUpdate().fetchSingle();
-      if (tx.update(CERTIFICATES)
-          .set(CERTIFICATES.CERT_TRTY_FK, this.trty)
-          .where(CERTIFICATES.CERT_PK.eq(this.cert))
-          .and(CERTIFICATES.CERT_TRTY_FK.isNull().or(CERTIFICATES.CERT_TRTY_FK.eq(this.trty)))
-          .and(Fields.reservable(this.trty))
-          .execute() != 1) throw new ClientErrorException(Status.CONFLICT);
+      if (!this.changeOwner(tx, null, this.trty.getValue())) return;
+      tx.deleteFrom(TRAININGTYPES_CERTIFICATES)
+          .where(TRAININGTYPES_CERTIFICATES.TTCE_CERT_FK.eq(this.cert))
+          .and(TRAININGTYPES_CERTIFICATES.TTCE_TTDF_FK.in(tx.select(TRAININGTYPES_DEFS.TTDF_PK)
+              .from(TRAININGTYPES_DEFS).where(TRAININGTYPES_DEFS.TTDF_TRTY_FK.ne(this.trty))))
+          .execute();
     });
   }
 
   @DELETE
   @Path("{certificate}/owner/{session-type}")
   public void releaseCert() {
-    if (this.ctx.update(CERTIFICATES)
-        .setNull(CERTIFICATES.CERT_TRTY_FK)
-        .where(CERTIFICATES.CERT_PK.eq(this.cert))
-        .and(CERTIFICATES.CERT_TRTY_FK.eq(this.trty))
-        .execute() != 1) throw new NoDataFoundException("No such reserved certificate for that training type.");
+    this.changeOwner(this.ctx, this.trty.getValue(), null);
+  }
+
+  private boolean changeOwner(final DSLContext tx, final Integer from, final Integer to) {
+    final var cert = CERTIFICATES.CERT_PK.eq(this.cert);
+    if (tx.update(CERTIFICATES).set(CERTIFICATES.CERT_TRTY_FK, to)
+        .where(cert).and(CERTIFICATES.CERT_TRTY_FK.isNotDistinctFrom(from)).execute() == 1) return true;
+    if (tx.fetchExists(CERTIFICATES, cert)) throw new ClientErrorException(Status.CONFLICT);
+    return false;
   }
 
   @DELETE

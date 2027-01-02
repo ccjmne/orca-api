@@ -136,10 +136,7 @@ public class SubResourcesEndpoint {
     final Field<?>[] fields = this.adminHints ? Fields.concat(TRAININGTYPES_DEFS.fields(), DSL.selectCount().from(TRAININGS)
         .where(TRAININGTYPES_DEFS.TTDF_PK.eq(Fields.selectTypeDefinition(TRAININGS.TRNG_TRTY_FK, TRAININGS.TRNG_DATE)))
         .asField("sessions_count")) : TRAININGTYPES_DEFS.fields();
-    Field<?>[] certificates = Fields.concat(CERTIFICATES.fields(), TRAININGTYPES_CERTIFICATES.TTCE_DURATION);
-    if (this.adminHints) {
-      certificates = Fields.concat(certificates, DSL.field(CERTIFICATES.CERT_TRTY_FK.isNull().and(Fields.reservable(this.sessionType))).as("reservable"));
-    }
+    final var certificates = Fields.concat(CERTIFICATES.fields(), TRAININGTYPES_CERTIFICATES.TTCE_DURATION);
     return this.ctx.select(fields)
         .select(JSONFields.arrayAggOrderBy(CERTIFICATES.CERT_ORDER.asc(), certificates).as("certificates"))
         .from(TRAININGTYPES_DEFS)

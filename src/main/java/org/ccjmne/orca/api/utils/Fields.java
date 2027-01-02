@@ -1,11 +1,9 @@
 package org.ccjmne.orca.api.utils;
 
-import static org.ccjmne.orca.jooq.codegen.Tables.CERTIFICATES;
 import static org.ccjmne.orca.jooq.codegen.Tables.SITES_TAGS;
 import static org.ccjmne.orca.jooq.codegen.Tables.TAGS;
 import static org.ccjmne.orca.jooq.codegen.Tables.TRAININGS;
 import static org.ccjmne.orca.jooq.codegen.Tables.TRAININGS_EMPLOYEES;
-import static org.ccjmne.orca.jooq.codegen.Tables.TRAININGTYPES_CERTIFICATES;
 import static org.ccjmne.orca.jooq.codegen.Tables.TRAININGTYPES_DEFS;
 import static org.ccjmne.orca.jooq.codegen.Tables.UPDATES;
 import static org.ccjmne.orca.jooq.codegen.Tables.USERS;
@@ -16,7 +14,6 @@ import java.util.Arrays;
 
 import org.ccjmne.orca.jooq.codegen.tables.records.UpdatesRecord;
 import org.eclipse.jdt.annotation.NonNull;
-import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.JSONB;
 import org.jooq.Query;
@@ -108,16 +105,6 @@ public class Fields {
         .orderBy(TRAININGTYPES_DEFS.TTDF_EFFECTIVE_FROM.desc())
         .limit(1)
         .asField();
-  }
-
-  /** Check every retained definition, including past and future versions. */
-  public static Condition reservable(final Field<Integer> type) {
-    final var other = CERTIFICATES.as("other");
-    return DSL.notExists(DSL.selectOne().from(TRAININGTYPES_CERTIFICATES)
-        .join(TRAININGTYPES_DEFS).onKey()
-        .where(TRAININGTYPES_CERTIFICATES.TTCE_CERT_FK.eq(CERTIFICATES.CERT_PK))
-        .and(TRAININGTYPES_DEFS.TTDF_TRTY_FK.ne(type)))
-        .andNotExists(DSL.selectOne().from(other).where(other.CERT_TRTY_FK.eq(type)).and(other.CERT_PK.ne(CERTIFICATES.CERT_PK)));
   }
 
   public static Field<Boolean> sessionPresenceOnly() {
